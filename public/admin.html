@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shorter</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<main class="wrap admin-wrap">
+
+  <div id="loginView">
+    <form id="loginForm" novalidate>
+      <input id="token" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN" aria-label="Admin token">
+      <button type="submit" class="primary">Enter</button>
+      <p id="loginError" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="dashView" class="hidden">
+    <header class="topbar">
+      <span class="brand">shorter</span>
+      <button id="logout" type="button" class="secondary small">Logout</button>
+    </header>
+
+    <section class="metrics" id="metrics"></section>
+
+    <section class="block">
+      <h2>Countries</h2>
+      <div class="table-wrap" id="countriesBox"></div>
+    </section>
+
+    <section class="block">
+      <h2>Devices</h2>
+      <div class="table-wrap" id="devicesBox"></div>
+    </section>
+
+    <section class="block">
+      <h2>Browsers</h2>
+      <div class="table-wrap" id="browsersBox"></div>
+    </section>
+
+    <section class="block">
+      <h2>Links</h2>
+      <div class="toolbar">
+        <select id="typeFilter" aria-label="Filter by type">
+          <option value="all" selected>All</option>
+          <option value="automatic">Automatic</option>
+          <option value="custom">Custom</option>
+          <option value="api">API</option>
+        </select>
+      </div>
+      <div class="table-wrap" id="linksBox"></div>
+    </section>
+
+    <section class="block">
+      <h2>API keys</h2>
+      <form id="createKeyForm" class="inline-form" novalidate>
+        <input id="keyName" type="text" maxlength="100" placeholder="Key name" aria-label="Key name">
+        <input id="keyRateLimit" type="number" min="1" max="100000" step="1" value="60" aria-label="Rate limit per minute">
+        <button id="createKeyButton" type="submit" class="primary">Create key</button>
+      </form>
+      <p id="keyError" class="error" role="alert"></p>
+
+      <div id="newKeyBox" class="new-key-box hidden">
+        <div>New API key — shown once. Copy it now.</div>
+        <div class="secret-row">
+          <input id="newKeySecret" type="text" readonly aria-label="New API key">
+          <button id="copySecret" type="button" class="secondary small">Copy</button>
+        </div>
+      </div>
+
+      <div id="keysList"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  var STORAGE_KEY = "shorter_admin_token";
+  var token = "";
+  try { token = sessionStorage.getItem(STORAGE_KEY) || ""; } catch (e) { token = ""; }
+
+  var loginView = document.getElementById("loginView");
+  var dashView = document.getElementById("dashView");
+  var loginForm = document.getElementById("loginForm");
+  var tokenInput = document.getElementById("token");
+  var loginError = document.getElementById("loginError");
+  var logoutButton = document.getElementById("logout");
+  var metricsBox = document.getElementById("metrics");
+  var countriesBox = document.getElementById("countriesBox");
+  var devicesBox = document.getElementById("devicesBox");
+  var browsersBox = document.getElementById("browsersBox");
+  var linksBox = document.getElementById("linksBox");
+  var typeFilter = document.getElementById("typeFilter");
+  var keysList = document.getElementById("keysList");
+  var createKeyForm = document.getElementById("createKeyForm");
+  var keyNameInput = document.getElementById("keyName");
+  var keyRateLimitInput = document.getElementById("keyRateLimit");
+  var createKeyButton = document.getElementById("createKeyButton");
+  var keyError = document.getElementById("keyError");
+  var newKeyBox = document.getElementById("newKeyBox");
+  var newKeySecret = document.getElementById("newKeySecret");
+  var copySecretButton = document.getElementById("copySecret");
+
+  var cachedData = null;
+  var copyTimer = null;
+
+  function fmt(n) {
+    return Number(n || 0).toLocaleString("en-US");
+  }
+
+  function el(tag, text) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function showLogin(message) {
+    dashView.classList.add("hidden");
+    loginView.classList.remove("hidden");
+    loginError.textContent = message || "";
+    if (message) tokenInput.focus();
+  }
+
+  function showDash() {
+    loginView.classList.add("hidden");
+    dashView.classList.remove("hidden");
+  }
+
+  function authHeaders() {
+    return { "Authorization": "Bearer " + token, "Content-Type": "application/json" };
+  }
+
+  function apiFetch(path, options) {
+    options = options || {};
+    options.headers = authHeaders();
+    return fetch(path, options).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (data) {
+        return { status: response.status, data: data };
+      });
+    });
+  }
+
+  function errorMessage(result, fallback) {
+    if (result && result.data && result.data.error && result.data.error.message) {
+      return result.data.error.message;
+    }
+    return fallback || "Server error";
+  }
+
+  function loadDashboard() {
+    return apiFetch("/api/stats", { method: "GET" }).then(function (result) {
+      if (result.status === 401) {
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        token = "";
+        showLogin("Invalid token");
+        return;
+      }
+      if (!result.data || !result.data.success) {
+        showLogin(errorMessage(result));
+        return;
+      }
+      cachedData = result.data;
+      showDash();
+      renderAll();
+    }).catch(function () {
+      showLogin("Server error");
+    });
+  }
+
+  function renderAll() {
+    if (!cachedData) return;
+    renderMetrics(cachedData.overview || {});
+    renderPairs(countriesBox, cachedData.countries || [], "Country", "country");
+    renderPairs(devicesBox, cachedData.devices || [], "Device", "device");
+    renderPairs(browsersBox, cachedData.browsers || [], "Browser", "browser");
+    renderLinks();
+    renderKeys();
+  }
+
+  function renderMetrics(overview) {
+    clear(metricsBox);
+    var items = [
+      ["Total clicks", overview.totalClicks],
+      ["Human clicks", overview.humanClicks],
+      ["Probable bot clicks", overview.botClicks],
+      ["Links", overview.totalLinks],
+      ["Created via API", overview.apiLinks],
+      ["API requests", overview.apiRequests]
+    ];
+    items.forEach(function (item) {
+      var box = el("div", null);
+      box.className = "metric";
+      var value = el("span", fmt(item[1]));
+      value.className = "value";
+      var label = el("span", item[0]);
+      label.className = "label";
+      box.appendChild(value);
+      box.appendChild(label);
+      metricsBox.appendChild(box);
+    });
+  }
+
+  function renderPairs(box, rows, firstHeader, field) {
+    clear(box);
+    if (!rows.length) {
+      box.appendChild(el("div", "No data yet"));
+      box.firstChild.className = "empty-note";
+      return;
+    }
+    var table = el("table");
+    var thead = el("thead");
+    var headRow = el("tr");
+    headRow.appendChild(el("th", firstHeader));
+    var countHead = el("th", "Count");
+    countHead.className = "num";
+    headRow.appendChild(countHead);
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var tbody = el("tbody");
+    rows.forEach(function (row) {
+      var tr = el("tr");
+      tr.appendChild(el("td", row[field] || "Unknown"));
+      var td = el("td", fmt(row.count));
+      td.className = "num";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+
+  function linkAnchor(href, text, title) {
+    var a = el("a", text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    if (title) a.title = title;
+    return a;
+  }
+
+  function renderLinks() {
+    clear(linksBox);
+    var filter = typeFilter.value;
+    var links = (cachedData && cachedData.links) || [];
+    var rows = links.filter(function (link) {
+      return filter === "all" || link.creationType === filter;
+    });
+    if (!rows.length) {
+      var note = el("div", "No links yet");
+      note.className = "empty-note";
+      linksBox.appendChild(note);
+      return;
+    }
+
+    var table = el("table");
+    var thead = el("thead");
+    var headRow = el("tr");
+    ["Slug", "Destination", "Type", "Length"].forEach(function (h) {
+      headRow.appendChild(el("th", h));
+    });
+    ["Clicks", "Human", "Bots"].forEach(function (h) {
+      var th = el("th", h);
+      th.className = "num";
+      headRow.appendChild(th);
+    });
+    headRow.appendChild(el("th", "Created"));
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var origin = window.location.origin;
+    var tbody = el("tbody");
+    rows.forEach(function (link) {
+      var tr = el("tr");
+
+      var slugTd = el("td");
+      slugTd.appendChild(linkAnchor(origin + "/" + link.slug, link.slug));
+      tr.appendChild(slugTd);
+
+      var destTd = el("td");
+      destTd.className = "dest";
+      destTd.appendChild(linkAnchor(link.destination, link.destination, link.destination));
+      tr.appendChild(destTd);
+
+      tr.appendChild(el("td", link.creationType || ""));
+      tr.appendChild(el("td", link.slugLength));
+
+      [link.totalClicks, link.humanClicks, link.botClicks].forEach(function (n) {
+        var td = el("td", fmt(n));
+        td.className = "num";
+        tr.appendChild(td);
+      });
+
+      tr.appendChild(el("td", link.createdAt || ""));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    linksBox.appendChild(table);
+  }
+
+  function renderKeys() {
+    clear(keysList);
+    var list = (cachedData && cachedData.apiKeys) || [];
+    if (!list.length) {
+      var note = el("div", "No API keys yet");
+      note.className = "empty-note";
+      keysList.appendChild(note);
+      return;
+    }
+
+    list.forEach(function (key) {
+      var row = el("div");
+      row.className = "key-row";
+
+      var head = el("div");
+      head.className = "key-head";
+      var name = el("span", key.name);
+      name.className = "key-name";
+      var masked = el("span", key.maskedKey);
+      masked.className = "masked";
+      var status = el("span", key.status);
+      status.className = key.status === "active" ? "status-active" : "status-revoked";
+      head.appendChild(name);
+      head.appendChild(masked);
+      head.appendChild(status);
+      row.appendChild(head);
+
+      var meta = el("div");
+      var created = key.createdAt ? String(key.createdAt).slice(0, 19).replace("T", " ") : "-";
+      var lastUsed = key.lastUsedAt ? String(key.lastUsedAt).slice(0, 19).replace("T", " ") : "-";
+      meta.className = "key-meta";
+      meta.textContent =
+        "Created " + created +
+        " · Requests " + fmt(key.requestCount) +
+        " · Links " + fmt(key.linkCount) +
+        " · Last used " + lastUsed;
+      row.appendChild(meta);
+
+      var actions = el("div");
+      actions.className = "key-actions";
+
+      var limitInput = el("input");
+      limitInput.type = "number";
+      limitInput.min = "1";
+      limitInput.max = "100000";
+      limitInput.step = "1";
+      limitInput.value = key.rateLimit;
+      limitInput.setAttribute("aria-label", "Rate limit per minute");
+
+      var saveButton = el("button", "Save limit");
+      saveButton.type = "button";
+      saveButton.className = "secondary small";
+
+      var revokeButton = el("button", "Revoke");
+      revokeButton.type = "button";
+      revokeButton.className = "secondary small";
+      if (key.status !== "active") revokeButton.disabled = true;
+
+      saveButton.addEventListener("click", function () {
+        var value = Number(limitInput.value);
+        if (!Number.isInteger(value) || value < 1 || value > 100000) {
+          keyError.textContent = "Rate limit must be an integer between 1 and 100000";
+          return;
+        }
+        keyError.textContent = "";
+        saveButton.disabled = true;
+        apiFetch("/api/admin/keys/" + encodeURIComponent(key.id), {
+          method: "PATCH",
+          body: JSON.stringify({ rateLimit: value })
+        }).then(function (result) {
+          if (result.data && result.data.success) {
+            loadDashboard();
+          } else {
+            keyError.textContent = errorMessage(result);
+          }
+        }).catch(function () {
+          keyError.textContent = "Server error";
+        }).then(function () {
+          saveButton.disabled = false;
+        });
+      });
+
+      revokeButton.addEventListener("click", function () {
+        if (!window.confirm("Revoke this API key?")) return;
+        revokeButton.disabled = true;
+        apiFetch("/api/admin/keys/" + encodeURIComponent(key.id), {
+          method: "DELETE"
+        }).then(function (result) {
+          if (result.data && result.data.success) {
+            loadDashboard();
+          } else {
+            keyError.textContent = errorMessage(result);
+            revokeButton.disabled = false;
+          }
+        }).catch(function () {
+          keyError.textContent = "Server error";
+          revokeButton.disabled = false;
+        });
+      });
+
+      actions.appendChild(limitInput);
+      actions.appendChild(saveButton);
+      actions.appendChild(revokeButton);
+      row.appendChild(actions);
+      keysList.appendChild(row);
+    });
+  }
+
+  loginForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    token = tokenInput.value.trim();
+    loginError.textContent = "";
+    if (!token) {
+      loginError.textContent = "Enter the admin token";
+      return;
+    }
+    try { sessionStorage.setItem(STORAGE_KEY, token); } catch (e) {}
+    loadDashboard();
+  });
+
+  logoutButton.addEventListener("click", function () {
+    token = "";
+    tokenInput.value = "";
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    cachedData = null;
+    showLogin("");
+  });
+
+  typeFilter.addEventListener("change", renderLinks);
+
+  createKeyForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var name = keyNameInput.value.trim();
+    var limit = Number(keyRateLimitInput.value || 60);
+    keyError.textContent = "";
+    if (!name) {
+      keyError.textContent = "Enter a key name";
+      keyNameInput.focus();
+      return;
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100000) {
+      keyError.textContent = "Rate limit must be an integer between 1 and 100000";
+      return;
+    }
+    createKeyButton.disabled = true;
+    apiFetch("/api/admin/keys", {
+      method: "POST",
+      body: JSON.stringify({ name: name, rateLimit: limit })
+    }).then(function (result) {
+      if (result.data && result.data.success && result.data.secret) {
+        newKeySecret.value = result.data.secret;
+        newKeyBox.classList.remove("hidden");
+        keyNameInput.value = "";
+        loadDashboard();
+      } else {
+        keyError.textContent = errorMessage(result);
+      }
+    }).catch(function () {
+      keyError.textContent = "Server error";
+    }).then(function () {
+      createKeyButton.disabled = false;
+    });
+  });
+
+  copySecretButton.addEventListener("click", function () {
+    var value = newKeySecret.value;
+    if (!value) return;
+    function done() {
+      copySecretButton.textContent = "Copied";
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () {
+        copySecretButton.textContent = "Copy";
+      }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done, function () {
+        newKeySecret.focus();
+        newKeySecret.select();
+        done();
+      });
+    } else {
+      newKeySecret.focus();
+      newKeySecret.select();
+      done();
+    }
+  });
+
+  if (token) {
+    loadDashboard();
+  } else {
+    showLogin("");
+  }
+})();
+</script>
+</body>
+</html>

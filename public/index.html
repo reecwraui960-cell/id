@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shorter</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="wrap public-wrap">
+  <form id="form" novalidate>
+    <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/page" aria-label="URL" required>
+
+    <div class="row">
+      <div class="segmented" role="group" aria-label="Mode">
+        <button type="button" id="modeAuto" class="active" aria-pressed="true">Automatic</button>
+        <button type="button" id="modeCustom" aria-pressed="false">Custom</button>
+      </div>
+
+      <select id="slugLength" aria-label="Slug length">
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8" selected>8</option>
+        <option value="9">9</option>
+        <option value="10">10</option>
+        <option value="12">12</option>
+        <option value="16">16</option>
+      </select>
+
+      <div id="customWrap" class="slug-wrap hidden">
+        <span aria-hidden="true">/</span>
+        <input id="customSlug" type="text" autocomplete="off" spellcheck="false" maxlength="32" placeholder="my-product" aria-label="Custom slug">
+      </div>
+    </div>
+
+    <button id="submit" type="submit" class="primary">Shorten</button>
+  </form>
+
+  <div class="row result-row">
+    <input id="result" type="text" readonly autocomplete="off" aria-label="Short URL">
+    <button id="copy" type="button" class="secondary" disabled>Copy</button>
+  </div>
+
+  <p id="error" class="error" role="alert"></p>
+</main>
+
+<script>
+(function () {
+  var form = document.getElementById("form");
+  var urlInput = document.getElementById("url");
+  var lengthSelect = document.getElementById("slugLength");
+  var customWrap = document.getElementById("customWrap");
+  var customInput = document.getElementById("customSlug");
+  var submitButton = document.getElementById("submit");
+  var resultInput = document.getElementById("result");
+  var copyButton = document.getElementById("copy");
+  var errorBox = document.getElementById("error");
+  var modeAuto = document.getElementById("modeAuto");
+  var modeCustom = document.getElementById("modeCustom");
+  var mode = "automatic";
+  var copyTimer = null;
+
+  function setError(text) {
+    errorBox.textContent = text || "";
+  }
+
+  function setMode(next) {
+    mode = next;
+    var isAuto = mode === "automatic";
+    modeAuto.classList.toggle("active", isAuto);
+    modeCustom.classList.toggle("active", !isAuto);
+    modeAuto.setAttribute("aria-pressed", isAuto ? "true" : "false");
+    modeCustom.setAttribute("aria-pressed", isAuto ? "false" : "true");
+    lengthSelect.classList.toggle("hidden", !isAuto);
+    customWrap.classList.toggle("hidden", isAuto);
+    setError("");
+    if (!isAuto) customInput.focus();
+  }
+
+  modeAuto.addEventListener("click", function () { setMode("automatic"); });
+  modeCustom.addEventListener("click", function () { setMode("custom"); });
+  urlInput.addEventListener("input", function () { setError(""); });
+  customInput.addEventListener("input", function () { setError(""); });
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    setError("");
+
+    var url = urlInput.value.trim();
+    if (!url) {
+      setError("Enter a URL");
+      urlInput.focus();
+      return;
+    }
+
+    var payload = { url: url, mode: mode };
+    if (mode === "automatic") {
+      payload.slugLength = Number(lengthSelect.value);
+    } else {
+      payload.customSlug = customInput.value.trim();
+    }
+
+    submitButton.disabled = true;
+    fetch("/api/shorten", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+      .then(function (response) {
+        return response.json().catch(function () { return null; }).then(function (data) {
+          return { status: response.status, data: data };
+        });
+      })
+      .then(function (result) {
+        if (result.data && result.data.success && result.data.shortUrl) {
+          resultInput.value = result.data.shortUrl;
+          copyButton.disabled = false;
+        } else if (result.data && result.data.error && result.data.error.message) {
+          setError(result.data.error.message);
+        } else {
+          setError("Server error");
+        }
+      })
+      .catch(function () {
+        setError("Server error");
+      })
+      .then(function () {
+        submitButton.disabled = false;
+      });
+  });
+
+  copyButton.addEventListener("click", function () {
+    var value = resultInput.value;
+    if (!value) return;
+
+    function done() {
+      copyButton.textContent = "Copied";
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () {
+        copyButton.textContent = "Copy";
+      }, 1500);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done, function () { fallbackCopy(done); });
+    } else {
+      fallbackCopy(done);
+    }
+  });
+
+  function fallbackCopy(done) {
+    resultInput.focus();
+    resultInput.select();
+    try {
+      document.execCommand("copy");
+    } catch (e) { /* selection stays for manual copy */ }
+    done();
+  }
+})();
+</script>
+</body>
+</html>

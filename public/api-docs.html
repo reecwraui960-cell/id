@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shorter</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/api-docs.css">
+</head>
+<body>
+<main class="wrap docs-wrap">
+
+<h1>shorter API</h1>
+<p>Base URL: <code>https://shorter.pages.dev</code> — replace with your own domain.</p>
+<p class="docs-note">All responses are JSON. Creating a link returns HTTP 201.</p>
+
+<h2>Authentication</h2>
+<p>Every API request requires an API key created by the owner in the admin panel:</p>
+<pre><code>Authorization: Bearer YOUR_API_KEY</code></pre>
+<p>Keys are stored on the server as SHA-256 hashes. The full secret is shown once, at creation. A revoked key returns <code>403 API_KEY_REVOKED</code>; an unknown or missing key returns <code>401 INVALID_API_KEY</code>.</p>
+
+<h2>Endpoints</h2>
+<div class="docs-table-wrap">
+<table>
+<thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td>POST</td><td>/api/v1/shorten</td><td>Create a short link</td></tr>
+<tr><td>GET</td><td>/api/v1/links</td><td>List links created by this API key</td></tr>
+<tr><td>GET</td><td>/api/v1/links/:slug</td><td>Information about one link</td></tr>
+<tr><td>GET</td><td>/api/v1/links/:slug/stats</td><td>Statistics of one link</td></tr>
+</tbody>
+</table>
+</div>
+<p class="docs-note">A key can only access links created with that same key. Other links return <code>404 NOT_FOUND</code>.</p>
+
+<h2>Parameters</h2>
+<div class="docs-table-wrap">
+<table>
+<thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td>url</td><td>String</td><td>Yes</td><td>Destination URL. Only http:// and https:// are accepted.</td></tr>
+<tr><td>mode</td><td>String</td><td>Yes</td><td><code>automatic</code> or <code>custom</code>.</td></tr>
+<tr><td>slugLength</td><td>Integer</td><td>automatic only</td><td>One of 4, 5, 6, 7, 8, 9, 10, 12, 16. Default 8.</td></tr>
+<tr><td>customSlug</td><td>String</td><td>custom only</td><td>3–32 characters: Latin letters, digits, <code>-</code>, <code>_</code>. Case-insensitive, stored lowercase.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>slugLength</code> and <code>customSlug</code> must not be sent together. Reserved slugs (for example <code>admin</code>, <code>api</code>) cannot be used.</p>
+
+<h2>Create — automatic</h2>
+<pre><code>POST /api/v1/shorten
+Content-Type: application/json
+Authorization: Bearer YOUR_API_KEY
+
+{
+  "url": "https://example.com/products/some-page",
+  "mode": "automatic",
+  "slugLength": 8
+}</code></pre>
+<p>Success (201):</p>
+<pre><code>{
+  "success": true,
+  "slug": "a81f93d2",
+  "shortUrl": "https://shorter.pages.dev/a81f93d2",
+  "destination": "https://example.com/products/some-page",
+  "mode": "automatic"
+}</code></pre>
+
+<h2>Create — custom</h2>
+<pre><code>POST /api/v1/shorten
+Content-Type: application/json
+Authorization: Bearer YOUR_API_KEY
+
+{
+  "url": "https://example.com/products/some-page",
+  "mode": "custom",
+  "customSlug": "my-product"
+}</code></pre>
+<p>Success (201):</p>
+<pre><code>{
+  "success": true,
+  "slug": "my-product",
+  "shortUrl": "https://shorter.pages.dev/my-product",
+  "destination": "https://example.com/products/some-page",
+  "mode": "custom"
+}</code></pre>
+
+<h2>List links</h2>
+<pre><code>GET /api/v1/links?limit=100&amp;offset=0
+Authorization: Bearer YOUR_API_KEY</code></pre>
+<p>Success (200):</p>
+<pre><code>{
+  "success": true,
+  "total": 1,
+  "limit": 100,
+  "offset": 0,
+  "links": [
+    {
+      "slug": "my-product",
+      "shortUrl": "https://shorter.pages.dev/my-product",
+      "destination": "https://example.com/products/some-page",
+      "creationType": "api",
+      "slugLength": 10,
+      "createdAt": "2026-01-01 12:00:00"
+    }
+  ]
+}</code></pre>
+<p class="docs-note"><code>limit</code> defaults to 100, maximum 500. <code>offset</code> defaults to 0.</p>
+
+<h2>Link information</h2>
+<pre><code>GET /api/v1/links/my-product
+Authorization: Bearer YOUR_API_KEY</code></pre>
+<pre><code>{
+  "success": true,
+  "slug": "my-product",
+  "shortUrl": "https://shorter.pages.dev/my-product",
+  "destination": "https://example.com/products/some-page",
+  "creationType": "api",
+  "slugLength": 10,
+  "createdAt": "2026-01-01 12:00:00",
+  "totalClicks": 42,
+  "humanClicks": 39,
+  "botClicks": 3
+}</code></pre>
+
+<h2>Link statistics</h2>
+<pre><code>GET /api/v1/links/my-product/stats
+Authorization: Bearer YOUR_API_KEY</code></pre>
+<pre><code>{
+  "success": true,
+  "slug": "my-product",
+  "shortUrl": "https://shorter.pages.dev/my-product",
+  "destination": "https://example.com/products/some-page",
+  "totalClicks": 42,
+  "humanClicks": 39,
+  "botClicks": 3,
+  "byCountry": [{ "country": "DE", "count": 20 }],
+  "byDevice": [{ "device": "Mobile", "count": 25 }],
+  "byBrowser": [{ "browser": "Chrome", "count": 30 }]
+}</code></pre>
+
+<h2>Errors</h2>
+<div class="docs-table-wrap">
+<table>
+<thead><tr><th class="num">HTTP</th><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="num">400</td><td>INVALID_URL</td><td>Invalid destination URL</td></tr>
+<tr><td class="num">400</td><td>INVALID_MODE</td><td>Unknown mode</td></tr>
+<tr><td class="num">400</td><td>INVALID_SLUG</td><td>Invalid custom slug</td></tr>
+<tr><td class="num">400</td><td>INVALID_SLUG_LENGTH</td><td>Unsupported slug length</td></tr>
+<tr><td class="num">400</td><td>INVALID_REQUEST</td><td>Conflicting or missing parameters</td></tr>
+<tr><td class="num">400</td><td>INVALID_JSON</td><td>Body is not valid JSON</td></tr>
+<tr><td class="num">401</td><td>INVALID_API_KEY</td><td>Missing or invalid API key</td></tr>
+<tr><td class="num">403</td><td>API_KEY_REVOKED</td><td>API key has been revoked</td></tr>
+<tr><td class="num">404</td><td>NOT_FOUND</td><td>Link not found for this key</td></tr>
+<tr><td class="num">409</td><td>SLUG_ALREADY_EXISTS</td><td>This slug is already taken</td></tr>
+<tr><td class="num">409</td><td>SLUG_RESERVED</td><td>This slug is reserved</td></tr>
+<tr><td class="num">429</td><td>RATE_LIMITED</td><td>Rate limit exceeded</td></tr>
+<tr><td class="num">500</td><td>INTERNAL_ERROR</td><td>Internal server error</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code>{
+  "success": false,
+  "error": {
+    "code": "SLUG_ALREADY_EXISTS",
+    "message": "This slug is already taken"
+  }
+}</code></pre>
+
+<h2>Rate limits</h2>
+<p>Default: 60 requests per minute per API key. The owner can change the limit for each key in the admin panel. Every response includes:</p>
+<pre><code>X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 59</code></pre>
+<p>When the limit is exceeded the API returns <code>429 RATE_LIMITED</code> with a <code>Retry-After: 60</code> header.</p>
+
+<h2>Examples</h2>
+
+<h3>cURL — automatic</h3>
+<pre><code>curl -X POST https://shorter.pages.dev/api/v1/shorten \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -d '{"url":"https://example.com/products/some-page","mode":"automatic","slugLength":8}'</code></pre>
+
+<h3>cURL — custom</h3>
+<pre><code>curl -X POST https://shorter.pages.dev/api/v1/shorten \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -d '{"url":"https://example.com/products/some-page","mode":"custom","customSlug":"my-product"}'</code></pre>
+
+<h3>cURL — stats</h3>
+<pre><code>curl https://shorter.pages.dev/api/v1/links/my-product/stats \
+  -H "Authorization: Bearer YOUR_API_KEY"</code></pre>
+
+<h3>JavaScript</h3>
+<pre><code>const response = await fetch("https://shorter.pages.dev/api/v1/shorten", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer YOUR_API_KEY"
+  },
+  body: JSON.stringify({
+    url: "https://example.com/products/some-page",
+    mode: "custom",
+    customSlug: "my-product"
+  })
+});
+
+const data = await response.json();
+console.log(data.shortUrl);</code></pre>
+
+<h3>Python</h3>
+<pre><code>import json
+import urllib.request
+
+request = urllib.request.Request(
+    "https://shorter.pages.dev/api/v1/shorten",
+    data=json.dumps({
+        "url": "https://example.com/products/some-page",
+        "mode": "automatic",
+        "slugLength": 8
+    }).encode("utf-8"),
+    headers={
+        "Content-Type": "application/json",
+        "Authorization": "Bearer YOUR_API_KEY"
+    },
+    method="POST"
+)
+
+with urllib.request.urlopen(request) as response:
+    print(json.loads(response.read().decode("utf-8"))["shortUrl"])</code></pre>
+
+</main>
+</body>
+</html>

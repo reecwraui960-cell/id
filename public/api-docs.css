@@ -1,0 +1,98 @@
+.docs-wrap {
+  max-width: 880px;
+  padding-top: 36px;
+}
+
+.docs-wrap h1 {
+  font-size: 28px;
+  margin: 0 0 6px;
+}
+
+.docs-wrap h2 {
+  font-size: 20px;
+  margin: 36px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--black);
+}
+
+.docs-wrap h3 {
+  font-size: 16px;
+  margin: 22px 0 10px;
+}
+
+.docs-wrap p {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.docs-wrap code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  background: var(--grey-soft);
+  border: 1px solid var(--grey-border);
+  padding: 1px 5px;
+}
+
+.docs-wrap pre {
+  background: var(--grey-soft);
+  border: 1px solid var(--grey-border);
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin: 0 0 16px;
+}
+
+.docs-wrap pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.docs-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--black);
+  margin-bottom: 16px;
+}
+
+.docs-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.docs-wrap th,
+.docs-wrap td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--grey-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.docs-wrap thead th {
+  background: var(--grey-soft);
+  font-weight: 600;
+  border-bottom: 1px solid var(--black);
+  white-space: nowrap;
+}
+
+.docs-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.docs-wrap td.num,
+.docs-wrap th.num {
+  text-align: right;
+}
+
+.docs-note {
+  color: var(--grey-text);
+  font-size: 14px;
+}
+
+@media (max-width: 620px) {
+  .docs-wrap h1 {
+    font-size: 24px;
+  }
+}
