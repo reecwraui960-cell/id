@@ -1,0 +1,26 @@
+{
+  "name": "accounts",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SHORT_URLS",
+      "id": "bdc30235da6d4535a3194deeb031d396"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "STATS",
+      "database_name": "short_stats",
+      "database_id": "b98689d3-8a16-4766-b6e7-22bacf99edee"
+    }
+  ],
+  "vars": {
+    "ADMIN_TOKEN": "430f086cb4629578bd7b691fcdfc26460317db630cc0179718f474549641a83b"
+  }
+}
