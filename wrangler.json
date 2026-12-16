@@ -1,5 +1,5 @@
 {
-  "name": "accounts",
+  "name": "id",
   "main": "worker.js",
   "compatibility_date": "2026-12-15",
   "assets": {
@@ -10,14 +10,14 @@
   "kv_namespaces": [
     {
       "binding": "SHORT_URLS",
-      "id": "bdc30235da6d4535a3194deeb031d396"
+      "id": "cfef902613dd424ea66825ff97d2b38d"
     }
   ],
   "d1_databases": [
     {
       "binding": "STATS",
       "database_name": "short_stats",
-      "database_id": "b98689d3-8a16-4766-b6e7-22bacf99edee"
+      "database_id": "6b673308-dcd0-4b3f-91bb-c8cd8d3bf33f"
     }
   ],
   "vars": {
